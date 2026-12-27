@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Music Assistant Media Player – demo</title>
+<style>
+:root{--primary-text-color:#1c1c1e;--secondary-text-color:#6b6b70;--primary-color:#03a9f4;--card:#fff;--page:#eef0f3;--text-primary-color:#fff;--error-color:#db4437}
+:root.dark{--primary-text-color:#e8e8ea;--secondary-text-color:#a0a0a6;--card:#1d1f23;--page:#101114}
+body{margin:0;padding:24px;background:var(--page);color:var(--primary-text-color);font-family:Roboto,"Segoe UI",sans-serif}
+nav{display:flex;gap:10px;margin-bottom:20px;align-items:center;flex-wrap:wrap}nav button{padding:8px 14px;border-radius:10px;border:1px solid #8886;background:var(--card);color:inherit;font:inherit}
+main{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(380px,100%),1fr));gap:24px;align-items:start}
+section.w{grid-column:span 2}@media(max-width:850px){section.w{grid-column:auto}}
+h3{font-size:14px;font-weight:600;margin:0 0 8px;color:var(--secondary-text-color)}#log{font:12px monospace;color:var(--secondary-text-color)}
+</style></head><body>
+<nav><button id="theme">Licht / donker</button><button id="lang">NL / EN</button><span id="log"></span></nav><main></main>
+<script type="module">
+// Stand-ins for the Home Assistant elements the cards use
+customElements.define("ha-card",class extends HTMLElement{constructor(){super();this.attachShadow({mode:"open"}).innerHTML="<style>:host{display:block;background:var(--card);border-radius:20px;box-shadow:0 2px 12px #0002}</style><slot></slot>"}});
+const svgs={};
+customElements.define("ha-icon",class extends HTMLElement{static observedAttributes=["icon"];
+ constructor(){super();this.attachShadow({mode:"open"})}
+ async attributeChangedCallback(_,__,v){const n=v.replace("mdi:","");svgs[n]??=fetch(`https://cdn.jsdelivr.net/npm/@mdi/svg@7.4.47/svg/${n}.svg`).then(r=>{if(!r.ok)console.error("missing icon",n);return r.text()});
+  const s=await svgs[n];if(this.getAttribute("icon")===v)this.shadowRoot.innerHTML=`<style>:host{display:inline-flex}svg{width:var(--mdc-icon-size,24px);height:var(--mdc-icon-size,24px);fill:currentcolor}</style>${s}`}});
+
+const cover=(a,b,c,shape)=>"data:image/svg+xml,"+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="600" height="600" fill="url(#g)"/>${shape(c)}</svg>`);
+const covers=[cover("#ff7a3d","#7a1f5c","#ffd9a0",c=>`<circle cx="300" cy="330" r="150" fill="${c}"/><path d="M0 400Q150 340 300 400T600 400V600H0Z" fill="#3a1140"/><path d="M0 470Q150 410 300 470T600 470V600H0Z" fill="#22092c"/>`),
+ cover("#0b7a75","#0a1e3c","#8ff0d8",c=>[0,1,2,3,4,5].map(i=>`<circle cx="300" cy="300" r="${60+i*45}" fill="none" stroke="${c}" stroke-width="${12-i*1.6}" opacity="${1-i*.14}"/>`).join("")),
+ cover("#f4f1ea","#d9d2c4","#d6402b",c=>`<rect x="90" y="90" width="210" height="420" fill="${c}"/><circle cx="400" cy="210" r="110" fill="#20333f"/><rect x="330" y="360" width="180" height="150" fill="#e6a930"/>`)];
+const MA=8322623,now=new Date().toISOString();
+const S={},E={},D={};
+const add=(id,name,state,a,feat=MA,labels=["music_assistant_player"])=>{const n=id.split(".")[1];
+ S[id]={entity_id:id,state,attributes:{friendly_name:name,supported_features:feat,volume_level:.4,is_volume_muted:false,shuffle:false,repeat:"off",app_id:"music_assistant",mass_player_type:"player",group_members:[],icon:"mdi:speaker",source_list:["Music Assistant Queue","Spotify Connect","Tuner"],source:"Music Assistant Queue",...a}};
+ E[id]={entity_id:id,device_id:n,platform:"music_assistant",labels:[]};D[n]={id:n,labels};
+ for(const [d,k,s] of [["button","favorite_current_song","unknown"],["switch","crossfade","off"],["switch","autoplay","on"]]){const x=`${d}.${n}_${k}`;S[x]={entity_id:x,state:s,attributes:{friendly_name:`${name} ${k}`}};E[x]={entity_id:x,device_id:n,platform:"music_assistant",labels:[]}}};
+const track=(t,a,al,c,dur,pos)=>({media_title:t,media_artist:a,media_album_name:al,entity_picture_local:covers[c],media_duration:dur,media_position:pos,media_position_updated_at:now,media_content_id:t});
+add("media_player.living_room","Living room Music Assistant","playing",{...track("Zonsondergang aan zee","De Voorbeelden","Lange zomers",0,247,83),volume_level:.22});
+add("media_player.office","Office","playing",{media_title:"Ochtendshow <live> & \"meer\"",media_artist:"Voorbeeld FM",entity_picture_local:covers[1],volume_level:.41,media_position:0,media_position_updated_at:now});
+add("media_player.kitchen","Kitchen Music Assistant","paused",{...track("Blokken","Studio Vorm","Compositie in rood, een behoorlijk lange albumtitel",2,201,140),volume_level:.49});
+add("media_player.bedroom","Bedroom","idle",{},8320575);
+add("media_player.kitchen_office","Kitchen + Office","idle",{mass_player_type:"group",icon:"mdi:speaker-multiple",group_members:["media_player.office","media_player.kitchen"]},8320575);
+add("media_player.whole_house","Whole house","idle",{mass_player_type:"group",icon:"mdi:speaker-multiple",group_members:["media_player.living_room","media_player.office","media_player.kitchen"]});
+add("media_player.garage","Garage","unavailable",{});
+S["tts.piper"]={entity_id:"tts.piper",state:"unknown",attributes:{friendly_name:"Piper"}};
+
+let lang="nl",dark=false;const cards=[];const log=[];window.calls=log;
+const set=(id,state,attrs)=>{S[id]={...S[id],state:state??S[id].state,attributes:{...S[id].attributes,...attrs}};push()};
+const svc=async(d,s,data,t)=>{log.push([d,s,data,t]);document.getElementById("log").textContent=`${d}.${s} ${JSON.stringify(data)}`;
+ const id=t?.entity_id,a=S[id]?.attributes;
+ if(s==="get_queue")return{response:{[id]:{current_index:1,items:5,queue_items:["Vorig nummer",a.media_title||"Niets","Tweede nummer","Derde nummer","Nog een nummer met een erg lange titel die niet past"].map((name,i)=>({name,duration:180+i*13,media_item:{uri:`library://track/${i}`,name,image:covers[i%3],artists:[{name:"De Voorbeelden"}]}}))}}};
+ await new Promise(r=>setTimeout(r,80));
+ const m={media_pause:()=>set(id,"paused"),media_play:()=>set(id,"playing",{media_position_updated_at:new Date().toISOString()}),media_stop:()=>set(id,"idle"),volume_set:()=>set(id,null,data),volume_mute:()=>set(id,null,data),shuffle_set:()=>set(id,null,data),repeat_set:()=>set(id,null,data),
+ media_seek:()=>set(id,null,{media_position:data.seek_position,media_position_updated_at:new Date().toISOString()}),select_source:()=>set(id,null,data),toggle:()=>set(id,S[id].state==="on"?"off":"on"),
+ join:()=>set(id,null,{group_members:[...new Set([id,...a.group_members,...data.group_members])]}),unjoin:()=>{for(const k in S)if(S[k].attributes.group_members?.includes(id)&&S[k].attributes.mass_player_type==="player")set(k,null,{group_members:S[k].attributes.group_members.filter(x=>x!==id)})}};m[s]?.()};
+const ws=async m=>{log.push(m);await new Promise(r=>setTimeout(r,150));
+ if(m.type.endsWith("search_media"))return{result:[1,2,3].map(i=>({title:`${m.search_query} ${i}`,media_class:"track",media_content_id:`t${i}`,media_content_type:"track",can_play:true,can_expand:false,thumbnail:covers[i%3]}))};
+ return m.media_content_id?{title:"x",children:covers.map((c,i)=>({title:`Afspeellijst ${i+1}`,media_class:"playlist",media_content_id:`p${i}`,media_content_type:"playlist",can_play:true,can_expand:true,thumbnail:c}))}:{title:"Music Assistant",children:["Artists","Albums","Tracks","Playlists","Radio stations"].map(x=>({title:x,media_class:"directory",media_content_id:x,media_content_type:"music_assistant",can_play:false,can_expand:true}))}};
+const hass=()=>({states:{...S},entities:E,devices:D,language:lang,locale:{language:lang},themes:{darkMode:dark},hassUrl:p=>p,callService:svc,callWS:ws});
+const push=()=>{const h=hass();cards.forEach(c=>c.hass=h)};window.push=push;window.S=S;window.setState=set;
+await import("../musicassistant-mediaplayer.js");
+const label="music_assistant_player",all=Object.fromEntries("active_source stop seek_backward seek_forward volume_buttons crossfade autoplay source announce clear_queue more_info".split(" ").map(k=>[k,true]));
+const demo=[["Eén speler – grote hoes",0,{type:"player",entity:"media_player.living_room"}],
+["Eén speler – alle knoppen aan",0,{type:"player",entity:"media_player.office",show:all}],
+["Eén speler – alleen hoes en afspelen, themakleuren",0,{type:"player",entity:"media_player.kitchen",background:"theme",show:{shuffle:false,repeat:false,volume_slider:false,mute:false,queue:false,library:false,group:false,transfer:false,favorite:false,state:false}}],
+["Eén speler – hoes links",1,{type:"player",entity:"media_player.kitchen",layout:"horizontal"}],
+["Eén speler – compact",0,{type:"player",entity:"media_player.living_room",layout:"compact"}],
+["Meerdere spelers – uitgelicht",1,{type:"players",label,title:"Muziek in huis"}],
+["Meerdere spelers – lijst",0,{type:"players",label,layout:"list",title:"Alle spelers"}],
+["Meerdere spelers – tegels",1,{type:"players",label,layout:"grid",title:"Tegels"}]];
+const only=new URLSearchParams(location.search).get("only");
+demo.forEach(([t,w,c],i)=>{if(only&&!only.split(",").includes(String(i)))return;const s=document.createElement("section");if(w)s.className="w";s.innerHTML="<h3></h3>";s.firstChild.textContent=t;const el=document.createElement(`musicassistant-${c.type}-card`);el.setConfig(c);s.append(el);document.querySelector("main").append(s);cards.push(el)});
+push();window.cards=cards;
+theme.onclick=()=>{dark=!dark;document.documentElement.classList.toggle("dark",dark);push()};document.getElementById("lang").onclick=()=>{lang=lang==="nl"?"en":"nl";push()};
+</script></body></html>
